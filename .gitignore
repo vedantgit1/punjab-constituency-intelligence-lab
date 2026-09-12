@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing & Coverage
+coverage/
+
+# Next.js build output
+.next/
+out/
+build/
+dist/
+
+# Environment variables & secrets (CRITICAL - DO NOT COMMIT)
+.env
+.env*.local
+.env.development.local
+.env.test.local
+.env.production.local
+env_temp/
+temp(of_no_use_don't commit)/
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# OS Files
+.DS_Store
+*.pem
+Thumbs.db
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary test scripts
+src/tests/test_ai.mjs

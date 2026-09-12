@@ -1,0 +1,265 @@
+// Prisma schema for Punjab Constituency Intelligence Lab (PCIL)
+// Fully portable: SQLite for local zero-dependency execution, seamlessly switchable to PostgreSQL via DATABASE_URL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Region {
+  id            String                  @id @default(cuid())
+  code          String                  @unique // MAJHA, DOABA, MALWA
+  name          String
+  description   String?
+  totalAcCount  Int
+  districts     District[]
+  constituencies AssemblyConstituency[]
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+}
+
+model District {
+  id            String                  @id @default(cuid())
+  name          String                  @unique
+  code          String                  @unique
+  regionId      String
+  region        Region                  @relation(fields: [regionId], references: [id])
+  headquarters  String?
+  totalElectors Int?
+  constituencies AssemblyConstituency[]
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+}
+
+model ParliamentaryConstituency {
+  id            String                  @id @default(cuid())
+  pcNumber      Int                     @unique
+  name          String                  @unique
+  reservedCategory String               @default("GEN") // GEN, SC
+  constituencies AssemblyConstituency[]
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+}
+
+model AssemblyConstituency {
+  id            String                  @id @default(cuid())
+  acNumber      Int                     @unique
+  name          String
+  slug          String                  @unique
+  reservedCategory String               @default("GEN") // GEN, SC
+  districtId    String
+  district      District                @relation(fields: [districtId], references: [id])
+  regionId      String
+  region        Region                  @relation(fields: [regionId], references: [id])
+  pcId          String?
+  pc            ParliamentaryConstituency? @relation(fields: [pcId], references: [id])
+  latitude      Float
+  longitude     Float
+  
+  // Intelligence layers
+  electionResults    ConstituencyResult[]
+  demographicProfile DemographicProfile?
+  issueRecords       IssueRecord[]
+  surveyResponses    SurveyResponse[]
+  narrativeRecords   NarrativeRecord[]
+  researchNotes      ResearchNote[]
+  claimEvidence      ClaimEvidence[]
+  reportBriefs       ReportBrief[]
+
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+}
+
+model ElectionCycle {
+  id            String                  @id @default(cuid())
+  type          String                  // ASSEMBLY or LOK_SABHA
+  year          Int
+  title         String                  // e.g., "Punjab Vidhan Sabha General Election 2022"
+  officialSource String                 // e.g., "Election Commission of India (ECI) Statistical Report"
+  sourceUrl     String?
+  provenance    String                  @default("VERIFIED_PUBLIC")
+  results       ConstituencyResult[]
+  createdAt     DateTime                @default(now())
+}
+
+model ConstituencyResult {
+  id                String               @id @default(cuid())
+  electionCycleId   String
+  electionCycle     ElectionCycle        @relation(fields: [electionCycleId], references: [id])
+  acId              String
+  ac                AssemblyConstituency @relation(fields: [acId], references: [id])
+  
+  // Core metrics
+  totalElectors     Int
+  votesPolled       Int
+  validVotes        Int
+  turnoutPercentage Float
+  
+  // Results
+  winningCandidate  String
+  winningParty      String
+  winningVotes      Int
+  winningVoteShare  Float
+  
+  runnerUpCandidate String
+  runnerUpParty     String
+  runnerUpVotes     Int
+  runnerUpVoteShare Float
+  
+  marginVotes       Int
+  marginPercentage  Float
+  
+  notaVotes         Int?
+  notaPercentage    Float?
+  
+  // Derived analytical metrics
+  hhiConcentration  Float?               // Herfindahl-Hirschman Index
+  volatilityChange  Float?               // Turnout / Margin shift compared to prior cycle of SAME election type
+  
+  provenance        String               @default("VERIFIED_PUBLIC")
+  dataSourceNotes   String?
+  
+  candidateResults  CandidateResult[]
+
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@unique([electionCycleId, acId])
+}
+
+model CandidateResult {
+  id                    String              @id @default(cuid())
+  constituencyResultId  String
+  constituencyResult    ConstituencyResult  @relation(fields: [constituencyResultId], references: [id])
+  candidateName         String
+  party                 String
+  partySymbol           String?
+  votes                 Int
+  voteShare             Float
+  rank                  Int
+}
+
+model DemographicProfile {
+  id                    String              @id @default(cuid())
+  acId                  String              @unique
+  ac                    AssemblyConstituency @relation(fields: [acId], references: [id])
+  
+  // Official published data (Census of India 2011 Primary Census Abstract)
+  baselineYear          Int                 @default(2011)
+  totalPopulation       Int
+  malePopulation        Int?
+  femalePopulation      Int?
+  sexRatio              Int                 // Females per 1000 males
+  literacyRate          Float               // %
+  scPopulationPercent   Float               // % Scheduled Caste
+  urbanPercentage       Float               // %
+  ruralPercentage       Float               // %
+  agriculturalWorkersPct Float              // % cultivators + agricultural labourers
+  otherWorkersPct       Float               // % secondary / tertiary workforce
+  
+  // Provenance & Disclaimers
+  provenance            String              @default("VERIFIED_PUBLIC")
+  officialCitation      String              @default("Census of India 2011, Primary Census Abstract, Punjab State Series")
+  isDerivedProjection   Boolean             @default(false)
+  estimationFormula     String?             // Required if isDerivedProjection is true
+  
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+}
+
+model IssueRecord {
+  id              String                    @id @default(cuid())
+  acId            String
+  ac              AssemblyConstituency       @relation(fields: [acId], references: [id])
+  category        String                    // Agriculture, Groundwater, Employment, Drugs, Healthcare, etc.
+  title           String
+  description     String
+  severityLevel   String                    // High, Medium, Moderate
+  evidenceStrength String                   // Rigorous, Moderate, Emerging
+  primarySource   String
+  sourceUrl       String?
+  reportedDate    DateTime?
+  provenance      String                    @default("VERIFIED_PUBLIC")
+  createdAt       DateTime                  @default(now())
+}
+
+model SurveyResponse {
+  id              String                    @id @default(cuid())
+  acId            String
+  ac              AssemblyConstituency       @relation(fields: [acId], references: [id])
+  surveyCode      String                    // e.g., "PCIL_CATI_WAVE_2024"
+  questionKey     String
+  questionText    String
+  sampleSize      Int
+  metricValue     Float
+  metricUnit      String                    // "%"
+  confidenceLow   Float?
+  confidenceHigh  Float?
+  demographicBreakdown String?              // JSON string of breakdowns
+  methodologyNotes String
+  provenance      String                    @default("DEMO_SYNTHETIC")
+  createdAt       DateTime                  @default(now())
+}
+
+model NarrativeRecord {
+  id              String                    @id @default(cuid())
+  acId            String
+  ac              AssemblyConstituency       @relation(fields: [acId], references: [id])
+  headline        String
+  sourceOutlet    String
+  publicationDate DateTime
+  topicCategory   String
+  sentiment       String                    // Positive, Negative, Neutral, Mixed
+  sentimentConfidence Float?
+  classificationType String                 @default("AI-ASSISTED CLASSIFICATION")
+  verificationState String                  @default("UNVERIFIED") // UNVERIFIED, REVIEWED, VERIFIED
+  analystNotes    String?
+  provenance      String                    @default("VERIFIED_PUBLIC")
+  createdAt       DateTime                  @default(now())
+}
+
+model ResearchNote {
+  id              String                    @id @default(cuid())
+  acId            String?
+  ac              AssemblyConstituency?      @relation(fields: [acId], references: [id])
+  questionTitle   String
+  hypothesis      String?
+  observation     String
+  interpretation  String
+  confidenceLevel String                    // HIGH, MEDIUM, LOW, UNVERIFIED
+  limitations     String
+  author          String                    @default("Research Analyst")
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+}
+
+model ClaimEvidence {
+  id              String                    @id @default(cuid())
+  acId            String?
+  ac              AssemblyConstituency?      @relation(fields: [acId], references: [id])
+  claimText       String
+  underlyingMetric String
+  metricFormula   String
+  sourceDataset   String
+  sourceProvenance String                   // VERIFIED_PUBLIC, DERIVED_ESTIMATED, etc.
+  confidenceScore String                    // HIGH, MEDIUM, LOW
+  methodologyLimitation String
+  createdAt       DateTime                  @default(now())
+}
+
+model ReportBrief {
+  id              String                    @id @default(cuid())
+  acId            String
+  ac              AssemblyConstituency       @relation(fields: [acId], references: [id])
+  reportTitle     String
+  executiveSummary String
+  sectionsJson    String                    // JSON of 13 sections with content, citations, flags
+  version         Int                       @default(1)
+  generatedByModel String?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+}
