@@ -20,6 +20,8 @@ dist/
 .env.production.local
 env_temp/
 temp(of_no_use_don't commit)/
+prisma/*.db
+prisma/*.db-journal
 
 # Debug logs
 npm-debug.log*
